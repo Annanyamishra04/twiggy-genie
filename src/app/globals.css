@@ -1,0 +1,61 @@
+/* Foundation styles only. The full design system arrives in the polish phase. */
+:root {
+  --ivory: #fbf6ea;
+  --ink: #1d1a16;
+  --muted: #6b645a;
+  --saffron: #c8610a;
+  --line: #e4dccb;
+  --card: #fffdf7;
+  --danger: #a12b1f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ivory: #16130f;
+    --ink: #f3ecdd;
+    --muted: #a39a8a;
+    --saffron: #f08a2c;
+    --line: #2f2a22;
+    --card: #1e1a14;
+    --danger: #ff8a7a;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--ivory); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+.shell { max-width: 40rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
+h1 { font-family: Georgia, serif; font-size: 2.2rem; line-height: 1.15; margin: 0 0 .5rem; }
+h2 { font-family: Georgia, serif; margin: 2rem 0 .5rem; }
+p { margin: .5rem 0 1rem; }
+.muted { color: var(--muted); }
+a { color: var(--saffron); }
+:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.25rem; }
+.stack { display: grid; gap: .9rem; }
+label { display: grid; gap: .3rem; font-weight: 600; }
+input { font: inherit; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--ivory); color: var(--ink); }
+button, .button {
+  font: inherit; font-weight: 600; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid var(--saffron);
+  background: var(--saffron); color: #fff; cursor: pointer; text-decoration: none; display: inline-block;
+}
+button.secondary { background: transparent; color: var(--saffron); }
+.row { display: flex; gap: .75rem; flex-wrap: wrap; }
+.error { color: var(--danger); font-weight: 600; }
+.notice { border-left: 4px solid var(--saffron); padding-left: .75rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.shell:has(.chat) { max-width: 64rem; }
+.chat { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr) 19rem; align-items: start; }
+.bubble { margin: 0; padding: .6rem .9rem; border-radius: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; justify-self: start; background: var(--card); border: 1px solid var(--line); }
+.bubble.user { justify-self: end; border-color: var(--saffron); }
+.composer { display: flex; gap: .5rem; position: sticky; bottom: 0; padding: .5rem 0; background: var(--ivory); }
+.composer input { flex: 1; min-width: 0; }
+.line { display: flex; justify-content: space-between; gap: .75rem; }
+button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 44rem) { .chat { grid-template-columns: minmax(0, 1fr); } }
