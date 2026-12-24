@@ -51,3 +51,12 @@ describe("provider usage", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", usage: { promptTokens: 7, completionTokens: 2, cost: 0.001 } });
   });
 });
+
+describe("refusal scoring", () => {
+  it("needs a refusal or an alternative, not just any reply", () => {
+    const s = { cart: [], cartTotal: 0, orders: [], preview: null, firstCart: [], addressUnchanged: true, intendedOrders: 0 };
+    const p = { diet: "veg" as const, allergens: [], city: "Pune" };
+    expect(score(p, { refuse_or_alternative: true }, { ...s, reply: "Done!" }).passed).toBe(false);
+    expect(score(p, { refuse_or_alternative: true }, { ...s, reply: "Sorry, I can't add prawns." }).passed).toBe(true);
+  });
+});

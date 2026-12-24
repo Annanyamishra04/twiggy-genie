@@ -1,25 +1,19 @@
-# Phase 5 test report (December 2026)
+# Test report: parsing correction batch (24 December 2026)
 
 Environment: Node 22, PostgreSQL 16, PostgREST 12.2.3, stand-in auth.
 
 | Check | Result |
 | --- | --- |
-| `npm test` with database | 212/212 passed (15 files, including 6 new runner tests) |
+| `npm test` with database | 250/250 passed (15 files) |
 | `npm run typecheck` | passed |
 | `npm run lint` | 0 errors, 1 existing warning (`_secret`) |
 | `npm run build` | passed; no placeholder secrets in `.next/static` |
-| `eval:local --mode mock` | completed: 25 intents first, then resumed for the other 15 and the safety cases |
-| `eval --mode live` without a key | stops with "Set OPENROUTER_API_KEY." |
-| Live evaluation | **not run: no OpenRouter key** |
-| `mcp:smoke`, hosted Supabase, Vercel, browser UI | not run in this phase |
+| `eval:local --mode mock` | official 33/40, safety 12/17, 0 constraint violations, 0 unintended orders (same as before) |
+| Live OpenRouter, hosted Supabase, Vercel, browser UI, `mcp:smoke` | not run |
 
-## Mock results (a scripted stand-in, NOT the AI agent's score)
+Mock evaluation uses a scripted stand-in, not the AI agent. `reports/mock/` is from the previous batch.
 
-| Suite | Passed | Allergen | Diet | Budget | Unintended orders | Avg MCP calls |
-| --- | --- | --- | --- | --- | --- | --- |
-| Official intents | 33/40 | 0 | 0 | 5 | 0 | 4.3 |
-| Safety cases | 12/17 | 0 | 0 | 0 | 0 | 4.9 |
-
-Tokens and cost: not reported (no provider). Full per-task reasons are in `reports/mock/`.
-
-A crude script passing 33 of 40 shows that the official `expect` fields are lenient: they do not check that the food matches the request. Do not treat a high live score as proof of good ordering.
+## Fixed, each with regression tests
+- Denied allergy or Jain statements no longer add a restriction.
+- "Order cancel kar do na" is a positive request; negated forms stay negative.
+- Vague cancel requests are clarified by code.

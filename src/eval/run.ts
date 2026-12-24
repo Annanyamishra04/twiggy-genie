@@ -93,6 +93,7 @@ export async function runTask(env: Env, task: Task): Promise<Result> {
         for await (const e of runTurn({ store, userId, provider, mcp, history, userTexts: said, message: turn, log, signal: AbortSignal.timeout(180_000) })) {
           if (e.type === "text") reply += e.delta;
           if (e.type === "preview") preview = e.data as Preview;
+          if (e.type === "cart") preview = null; // as in the web chat: a changed cart voids the preview
         }
       } finally {
         out.latencyMs += Date.now() - started;

@@ -40,3 +40,28 @@ describe("more typed restrictions", () => {
     expect(declared(["no seafood"]).excludeAllergens).toEqual(["shellfish"]);
   });
 });
+
+describe("typed price limits", () => {
+  it.each([["a dessert under 150", 150], ["dinner below ₹1,200", 1200], ["200 ke andar kuch", 200], ["budget is 500", 500], ["arrives in under 30 minutes", null], ["food for 4 people", null], ["something under 300 in 30 min", 300]])("%s", (text, want) => {
+    expect(declared([text]).maxTotal).toBe(want);
+  });
+  it("uses the newest limit and forgets old ones", () => {
+    expect(declared(["under 100", "ok under 400"]).maxTotal).toBe(400);
+    expect(declared(["under 100", "a", "b", "c", "d", "e"]).maxTotal).toBeNull();
+  });
+});
+
+describe("denied restrictions", () => {
+  it.each(["I'm not allergic to peanuts", "I’m not allergic to peanuts or cashews", "I am not allergic to dairy", "I'm not Jain", "I am not a Jain", "vegetarian, not Jain"])("adds nothing for %s", (text) => {
+    expect(declared([text])).toMatchObject({ diet: null, excludeAllergens: [] });
+  });
+  it.each(["No peanuts please", "I'm not sure I can have it, I'm allergic to peanuts", "I'm not allergic to dairy, no peanuts"])("keeps peanut for %s", (text) => {
+    expect(declared([text]).excludeAllergens).toContain("peanut");
+    expect(declared([text]).excludeAllergens).not.toContain("dairy");
+  });
+  it("keeps Jain when stated, and never lets a later denial lift an earlier restriction", () => {
+    expect(declared(["Main Jain hoon"]).diet).toBe("jain");
+    expect(declared(["why not Jain food"]).diet).toBe("jain");
+    expect(declared(["no peanuts", "I'm not allergic to peanuts"]).excludeAllergens).toEqual(["peanut"]);
+  });
+});

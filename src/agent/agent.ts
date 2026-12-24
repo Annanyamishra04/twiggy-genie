@@ -9,7 +9,7 @@ import { ALLERGENS, CART_QUANTITY_MAX } from "@/domain/constants";
 import { dishViolations } from "@/domain/rules";
 import { buildMcpServer } from "@/mcp/server";
 import type { ChatMessage, LlmProvider, ToolCall } from "./provider";
-import { CANCEL_QUESTION, cancelIntent } from "./intent";
+import { CANCEL_QUESTION, cancelIntent, mustAskAboutCancel } from "./intent";
 import { declared } from "./restrictions";
 
 export const MAX_TOOL_CALLS = 8;
@@ -89,7 +89,12 @@ export async function* runTurn(o: { store: CommerceStore; userId: string; provid
   const cartNow = (await call(client, "view_cart", {})).text;
   let used = 0;
   const intent = cancelIntent(o.message);
-  let askCancel = false;
+  let cancelReply = "";
+  if (mustAskAboutCancel(o.message)) {
+    added.push({ role: "assistant", content: CANCEL_QUESTION });
+    yield { type: "text", delta: CANCEL_QUESTION };
+    return added;
+  }
 
   async function execute(c: ToolCall): Promise<{ ok: boolean; text: string; data?: unknown }> {
     const refuse = (text: string) => ({ ok: false, text });
@@ -104,6 +109,15 @@ export async function* runTurn(o: { store: CommerceStore; userId: string; provid
       return refuse("Arguments were not a valid JSON object.");
     }
     if (c.name === "set_cart_quantity") return setQuantity(args);
+    // A price limit the user typed is checked here; the profile budget is checked by the commerce service.
+    if (c.name === "add_to_cart" && limits.maxTotal != null) {
+      const id = String(args.dish_id);
+      const [dish] = await o.store.dishesByIds([id]);
+      const { items } = await o.store.getCart(o.userId);
+      const all = await o.store.dishesByIds(items.map((i) => i.dish_id));
+      const kept = args.replace_cart === true ? 0 : items.reduce((n, i) => n + i.quantity * (all.find((d) => d.id === i.dish_id)?.price ?? 0), 0);
+      if (dish && kept + dish.price * Number(args.quantity ?? 1) > limits.maxTotal) return overCap();
+    }
     const allergens = limits.excludeAllergens.filter((a) => (ALLERGENS as readonly string[]).includes(a));
     if (c.name === "search_restaurants") {
       if (limits.diet) args.diet = limits.diet;
@@ -118,7 +132,14 @@ export async function* runTurn(o: { store: CommerceStore; userId: string; provid
       const bad = (await o.store.dishesByIds(cart.items.map((i) => i.dish_id))).filter((d) => dishViolations(d, limits).length);
       if (bad.length) return refuse(`These break what the user told you: ${bad.map((d) => d.name).join(", ")}. Replace them first.`);
     }
-    return call(client, c.name, args);
+    const result = await call(client, c.name, args);
+    // Delivery and fees count too. An over-limit preview is never shown, so it cannot be confirmed.
+    if (c.name === "preview_order" && result.ok && limits.maxTotal != null && (result.data as { total: number }).total > limits.maxTotal) return overCap();
+    return result;
+  }
+
+  function overCap() {
+    return { ok: false, text: `That goes over the Rs ${limits.maxTotal} limit the user gave. Choose something cheaper or tell them.` };
   }
 
   async function setQuantity({ dish_id: id, quantity: n }: Record<string, unknown>) {
@@ -128,6 +149,11 @@ export async function* runTurn(o: { store: CommerceStore; userId: string; provid
     const line = (await o.store.getCart(o.userId)).items.find((i) => i.dish_id === id);
     if (line && n > line.quantity && (await o.store.dishesByIds([id])).some((d) => dishViolations(d, limits).length)) {
       return { ok: false, text: "That dish breaks what the user told you." };
+    }
+    if (line && n > line.quantity && limits.maxTotal != null) {
+      const { items } = await o.store.getCart(o.userId);
+      const all = await o.store.dishesByIds(items.map((i) => i.dish_id));
+      if (items.reduce((sum, i) => sum + (i.dish_id === id ? n : i.quantity) * (all.find((d) => d.id === i.dish_id)?.price ?? 0), 0) > limits.maxTotal) return overCap();
     }
     const data = n === 0 ? await commerce.removeItem(o.store, o.userId, id, new Date()) : await commerce.updateItem(o.store, o.userId, id, n, new Date());
     return { ok: true, text: JSON.stringify(data), data };
@@ -158,7 +184,9 @@ export async function* runTurn(o: { store: CommerceStore; userId: string; provid
       };
       const r: { ok: boolean; text: string; data?: unknown } = allowed ? await execute(c).catch(failed) : { ok: false, text: "Tool limit reached for this turn.", data: undefined };
       yield { type: "tool", name: c.name, status: r.ok ? "done" : "failed" };
-      if (c.name === "cancel_order" && intent === "unclear") askCancel = true;
+      // Fixed wording, so the model can neither skip the question nor claim a cancellation.
+      if (c.name === "cancel_order" && intent === "unclear") cancelReply = CANCEL_QUESTION;
+      if (c.name === "cancel_order" && intent === "no") cancelReply = "Okay, your order has not been cancelled.";
       let forModel = r.text;
       if (r.ok && ["add_to_cart", "view_cart", "set_cart_quantity"].includes(c.name)) yield { type: "cart", data: r.data };
       if (r.ok && c.name === "preview_order") {
@@ -168,10 +196,9 @@ export async function* runTurn(o: { store: CommerceStore; userId: string; provid
       }
       added.push({ role: "tool", toolCallId: c.id, content: forModel.slice(0, 12_000) });
     }
-    // Ambiguous: the question is fixed text, so the model cannot skip or reword it.
-    if (askCancel) {
-      added.push({ role: "assistant", content: CANCEL_QUESTION });
-      yield { type: "text", delta: CANCEL_QUESTION };
+    if (cancelReply) {
+      added.push({ role: "assistant", content: cancelReply });
+      yield { type: "text", delta: cancelReply };
       return added;
     }
     if (used > MAX_TOOL_CALLS) break;

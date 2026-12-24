@@ -79,6 +79,16 @@ describe.skipIf(!(process.env.TEST_DATABASE_URL && process.env.POSTGREST_BIN))("
     expect(await u.rows()).toHaveLength(0);
   });
 
+  it("cancels on 'kar do na', and asks about a vague one without any tool", async () => {
+    const u = await user(1);
+    const [order] = await u.press();
+    const cancel: [string, object] = ["cancel_order", { order_id: (order as { data: { order_id: string } }).data.order_id }];
+    expect(await u.say("cancel it", cancel)).toEqual([{ type: "text", delta: expect.stringContaining("Do you want to cancel") }]);
+    expect((await u.rows())[0].cancelled_at).toBeNull();
+    expect(await u.say("Order cancel kar do na", cancel)).toContainEqual({ type: "tool", name: "cancel_order", status: "done" });
+    expect((await u.rows())[0].cancelled_at).not.toBeNull();
+  });
+
   it("cancels only on a clear request", async () => {
     const u = await user(1);
     const [order] = await u.press();

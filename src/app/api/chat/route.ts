@@ -31,7 +31,7 @@ async function conversation(userId: string) {
   // Stated allergies are read from every user message, not just the recent window.
   const said = await db.from("chat_messages").select("parts").eq("thread_id", thread.id).eq("user_id", userId).eq("role", "user").order("id", { ascending: false }).limit(1000);
   if (said.error) throw new Error(said.error.message);
-  const userTexts = said.data.map((r) => (r.parts as ChatMessage).content ?? "");
+  const userTexts = said.data.map((r) => (r.parts as ChatMessage).content ?? "").reverse(); // oldest first
   return { all, save, userTexts };
 }
 
@@ -49,7 +49,15 @@ export async function POST(request: Request) {
     if (typeof body.confirmation_id !== "string" && (!message || message.length > 1000)) {
       throw new CommerceError("INVALID_INPUT", "Send a message of up to 1000 characters.");
     }
-    const store = new CommerceStore(createAdminClient());
+    const admin = createAdminClient();
+    const store = new CommerceStore(admin);
+    // Only messages cost model calls; Confirm and Decline are never blocked.
+    if (typeof body.confirmation_id !== "string") {
+      const env = getServerEnv();
+      const slot = await admin.rpc("take_chat_slot", { p_user: userId, p_per_minute: env.chatPerMinute, p_per_day: env.chatPerDay });
+      if (slot.error) throw new Error(slot.error.message);
+      if (!slot.data) throw new CommerceError("RATE_LIMITED", "Too many messages. Wait a minute and try again.");
+    }
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(out) {

@@ -25,6 +25,8 @@ const serverSchema = z
     /** true: place_order works only with clients that can ask the person (MCP elicitation). */
     requireClientApproval: z.preprocess(emptyToUndefined, z.enum(["true", "false"]).default("false")).transform((v) => v === "true"),
     /** Cap on POST /api/eval/token per rolling hour. 0 switches the endpoint off. */
+    chatPerMinute: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).default(10)),
+    chatPerDay: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).default(200)),
     evalTokensPerHour: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).default(300)),
     aiProvider: z.preprocess(emptyToUndefined, z.enum(AI_PROVIDERS).default("none")),
     aiModel: optionalString,
@@ -74,6 +76,8 @@ export function parseServerEnv(raw: RawEnv): ServerEnv {
     secretKey: raw.SUPABASE_SECRET_KEY || raw.SUPABASE_SERVICE_ROLE_KEY,
     databaseUrl: raw.DATABASE_URL,
     requireClientApproval: raw.REQUIRE_CLIENT_APPROVAL,
+    chatPerMinute: raw.CHAT_MESSAGES_PER_MINUTE,
+    chatPerDay: raw.CHAT_MESSAGES_PER_DAY,
     evalTokensPerHour: raw.EVAL_TOKENS_PER_HOUR,
     aiProvider: raw.AI_PROVIDER,
     aiModel: (raw.AI_PROVIDER === "openrouter" && raw.OPENROUTER_MODEL) || raw.AI_MODEL,

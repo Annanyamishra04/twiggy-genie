@@ -3,7 +3,7 @@
 Commerce API, MCP server and an AI ordering web app for India AI Open, Round 2 (AI Engineer, Build).
 One Next.js app on Vercel plus Supabase. Safety rules live in one server-side domain layer.
 
-**Status: Phase 5 of 7 (evaluation runner). Phase 4 (chat ordering agent). Live OpenRouter use is unverified.** See [What exists](#what-exists-and-what-does-not) before relying on anything.
+**Status: Phase 5 of 7 plus a hardening batch (price limits, cancel wording, chat rate limit). Phase 4 (chat ordering agent). Live OpenRouter use is unverified.** See [What exists](#what-exists-and-what-does-not) before relying on anything.
 
 ## Requirements
 
@@ -190,6 +190,10 @@ Set these server-side (never with a `NEXT_PUBLIC_` prefix), restart, sign in, sa
 - **Ordering:** the model cannot call `place_order` and never sees the `confirmation_id`. Only the Confirm button places an order. Above Rs 2,000 it takes two presses, the second labelled "Confirm again"; repeating the first press places nothing. An order is reported only after it is read back from the database.
 - **Cancelling:** the chat cancels only on a plain request such as "cancel my order" or "order cancel kar do". Negations are refused. If the model attempts to cancel on an unclear message, the chat asks a fixed question instead.
 - **Restrictions:** the profile is enforced by the server on every cart change, preview and order. Diet and allergies typed in chat are also read by keyword.
+- **Denials:** "I'm not allergic to peanuts" and "I'm not Jain" add no restriction. A denial never removes a profile restriction or one typed earlier.
+- **Vague cancel:** "cancel", "cancel it" or an unclear message mentioning an order gets a fixed clarifying question without calling the model.
+- **Price limits:** a limit typed in one of the last 5 messages ("under 300", "200 ke andar") is checked by code on add, quantity increase and preview (including fees). The profile budget is enforced by the commerce service everywhere.
+- **Rate limit:** per user, `CHAT_MESSAGES_PER_MINUTE` (10) and `CHAT_MESSAGES_PER_DAY` (200, rolling 24 hours). Confirm and Decline are not limited. Needs migration `20261224000600_chat_rate_limit.sql`: run `supabase db push` (or paste it into the SQL editor) **before** deploying this code, or chat messages fail.
 - **History:** one conversation per user; the model gets about the last 30 messages. Failed turns are saved.
 
 ## Evaluation
@@ -237,4 +241,7 @@ Not built: Gemini provider, token management for web users, profile and cart edi
 - Invented facts in the model's prose are discouraged by the prompt but not detected. The cart and preview panels show server data.
 - Dish and restaurant names reach the model as data; descriptions do not.
 - The cancel check is a short list of English and Hinglish phrasings. Others, including Hindi script, do not cancel; send "cancel my order".
-- No chat rate limit, conversation reset, or browser test of `/chat`.
+- Denial handling covers only English "I am / I'm / we're not ...". Phrases such as "I don't have a peanut allergy" or "mujhe peanut allergy nahi hai" still restrict, which errs on the safe side.
+- After denying one food, a bare follow-on ("not allergic to peanuts, cashews either") is not read; state restrictions plainly or set them in the profile.
+- No conversation reset or browser test of `/chat`.
+- Typed price limits are keyword based and apply only to the web chat and evaluation agent, not to external `/mcp` clients. "Under 200" is treated as a total for the whole cart, not per dish.

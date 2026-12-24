@@ -15,6 +15,7 @@ describe.skipIf(!(process.env.TEST_DATABASE_URL && process.env.POSTGREST_BIN))("
     vi.stubEnv("AI_PROVIDER", "openrouter");
     vi.stubEnv("OPENROUTER_API_KEY", "not-a-real-key");
     vi.stubEnv("OPENROUTER_MODEL", "mock/model");
+    vi.stubEnv("CHAT_MESSAGES_PER_MINUTE", "5"); // env is read once per process
     const real = fetch;
     vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
       if (!String(url).startsWith("https://openrouter.ai/")) return real(url, init);
@@ -68,6 +69,28 @@ describe.skipIf(!(process.env.TEST_DATABASE_URL && process.env.POSTGREST_BIN))("
     await chat({ message: "add it" }, ["add_to_cart", { dish_id: dish }]);
     const r = await chat({ message: "I am lactose intolerant, make it 2" }, ["set_cart_quantity", { dish_id: dish, quantity: 2 }]);
     expect(r).toContainEqual({ type: "tool", name: "set_cart_quantity", status: "failed" });
+  });
+
+  it("enforces a typed price limit on add and preview, whatever the model does", async () => {
+    const chat = await user();
+    const low = await chat({ message: "dinner under 100" }, add);
+    expect(low).toContainEqual({ type: "tool", name: "add_to_cart", status: "failed" });
+    await chat({ message: "no, under 5000 is fine" }, add);
+    const over = await chat({ message: "checkout but keep it under 100" }, ["preview_order", {}]);
+    expect(over).toContainEqual({ type: "tool", name: "preview_order", status: "failed" });
+    expect(over.map((e) => e.type)).not.toContain("preview");
+    expect((await chat({ message: "make it 2" }, qty(2)))).toContainEqual({ type: "tool", name: "set_cart_quantity", status: "failed" });
+  });
+
+  it("limits messages per user, also in parallel, without blocking the button", async () => {
+    const chat = await user();
+    const all = await Promise.all(Array.from({ length: 8 }, () => chat({ message: "hi" })));
+    expect(all.filter((r) => r[0].error?.code === "RATE_LIMITED")).toHaveLength(3);
+    expect((await chat({ confirmation_id: "nope", accept: true }))[0].type).toBe("error");
+    expect((await (await user())({ message: "hi" }))[0].type).toBe("text");
+    // Daily cap: the five accepted messages already use it up.
+    const id = (await app.db.query("select user_id from chat_requests group by user_id having count(*)=5")).rows[0].user_id;
+    expect((await app.db.query("select take_chat_slot($1, 100, 5) ok", [id])).rows[0].ok).toBe(false);
   });
 
   it("previews, declines and remembers the outcome; no descriptions reach the model", async () => {
