@@ -220,6 +220,35 @@ Options: `--suite official|safety|all`, `--ids 1-25,30`, `--out DIR` (default `r
 
 **Dataset notes (intents unchanged).** Intent 5 expects a second confirmation above Rs 2000 but its profile budget is Rs 400, which the server enforces, so it is expected to fail. Intent 6 names "Spice House 7", which is not in the dataset.
 
+## Live evaluation
+
+Use Linux, macOS or WSL (the launcher is not expected to work in plain Windows shells). Needs Node 22.9+, PostgreSQL and PostgREST. On Ubuntu/WSL:
+
+```bash
+sudo apt-get install -y postgresql && sudo service postgresql start
+sudo -u postgres psql -c "alter user postgres password 'postgres'"
+curl -sSL https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz | sudo tar xJ -C /usr/local/bin
+npm ci
+cp -n .env.example .env   # then fill in the four values below
+```
+
+```
+OPENROUTER_API_KEY=your-key-here
+OPENROUTER_MODEL=a-tool-calling-model-id
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+POSTGREST_BIN=/usr/local/bin/postgrest
+```
+
+`.env` is git-ignored. Variables already set in the shell take priority over it.
+
+```bash
+npm run eval:local -- --mode live --check                                  # one real request
+npm run eval:local -- --mode live --suite official --ids 1-3 --out reports/live-trial
+npm run eval:local -- --mode live --out reports/live                       # 40 intents + safety cases
+```
+
+The run stops on a rejected key, no credit, an unknown model or three errored tasks in a row. Rerun the same command to resume; exit code 2 means some tasks still need a retry. Start a new `--out` after changing code or the model. A full run makes a few hundred model requests, so check your account's cost and daily limits first.
+
 ## What exists, and what does not
 
 Exists: Commerce API, MCP server, evaluation tokens, ordering, simulated tracking, cancellation, AI agent with OpenRouter, streaming chat with live cart and approval buttons.

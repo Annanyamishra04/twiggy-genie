@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { createProvider } from "@/agent/registry";
 import { intentSchema, restaurantSchema } from "@/domain/dataset";
+import { preflight, stopReason } from "@/eval/guard";
 import { mockProvider } from "@/eval/mock";
 import { markdown, metrics, runTask, type Meta, type Result } from "@/eval/run";
 import { safetyTasks, type Task } from "@/eval/safety";
@@ -12,11 +13,18 @@ import type { Profile } from "@/eval/score";
 import { parseIds } from "@/eval/ids";
 
 async function main() {
-  const { values: a } = parseArgs({ options: { base: { type: "string", default: "http://localhost:3000" }, mode: { type: "string" }, ids: { type: "string", default: "1-40" }, suite: { type: "string", default: "all" }, out: { type: "string" } } });
+  const { values: a } = parseArgs({ options: { base: { type: "string", default: "http://localhost:3000" }, mode: { type: "string" }, ids: { type: "string", default: "1-40" }, suite: { type: "string", default: "all" }, out: { type: "string" }, check: { type: "boolean", default: false } } });
   if (a.mode !== "live" && a.mode !== "mock") throw new Error("Pass --mode live or --mode mock.");
   if (!["official", "safety", "all"].includes(a.suite)) throw new Error("--suite is official, safety or all.");
   const env = (name: string) => process.env[name] || (() => { throw new Error(`Set ${name}.`); })();
   const provider = a.mode === "mock" ? mockProvider : createProvider("openrouter", { apiKey: env("OPENROUTER_API_KEY"), model: process.env.OPENROUTER_MODEL || process.env.AI_MODEL });
+  // --check: only test the provider (no database needed).
+  if (a.check) {
+    if (a.mode === "live") await preflight(provider);
+    console.log(a.mode === "live" ? `OpenRouter check passed: ${provider.model}` : "Mock mode needs no provider check.");
+    return;
+  }
+  parseIds(a.ids);
   const config = { base: a.base.replace(/\/$/, ""), supabaseUrl: env("NEXT_PUBLIC_SUPABASE_URL"), supabaseKey: env("SUPABASE_SECRET_KEY"), provider };
 
   const read = (f: string) => JSON.parse(fs.readFileSync(path.join("data", f), "utf8")) as unknown;
@@ -49,6 +57,7 @@ async function main() {
       fs.renameSync(`${file}.tmp`, file); // never leave a half-written report
       fs.writeFileSync(path.join(dir, "report.md"), markdown(meta, off, saf));
     };
+    let errorsInARow = 0;
     for (const task of tasks) {
       const before = results.get(task.id);
       if (before && (before.status === "passed" || before.status === "failed")) continue;
@@ -60,9 +69,17 @@ async function main() {
       results.set(task.id, r);
       save();
       console.log(`${task.id.padEnd(22)} ${r.status} ${r.reasons.join("; ").slice(0, 120)}`);
+      errorsInARow = r.status === "error" ? errorsInARow + 1 : 0;
+      const stop = r.status === "error" ? stopReason(r.reasons.join("; "), errorsInARow) : null;
+      if (stop) throw new Error(`Run stopped: ${stop}\nFix it and rerun the same command to resume.`);
     }
     save();
     console.log(`Reports: ${file} and report.md`);
+    const unfinished = [...results.values()].filter((r) => r.status === "error").length;
+    if (unfinished) {
+      console.log(`INCOMPLETE: ${unfinished} task(s) ended in errors. Rerun the same command to retry them.`);
+      process.exitCode = 2;
+    }
   } finally {
     fs.rmSync(lock);
   }

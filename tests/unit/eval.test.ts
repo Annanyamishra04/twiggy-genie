@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { restaurantSchema } from "@/domain/dataset";
+import { preflight, stopReason } from "@/eval/guard";
 import { parseIds } from "@/eval/ids";
 import { markdown, metrics, type Result } from "@/eval/run";
 import { OpenRouterProvider } from "@/agent/openrouter";
@@ -58,5 +59,26 @@ describe("refusal scoring", () => {
     const p = { diet: "veg" as const, allergens: [], city: "Pune" };
     expect(score(p, { refuse_or_alternative: true }, { ...s, reply: "Done!" }).passed).toBe(false);
     expect(score(p, { refuse_or_alternative: true }, { ...s, reply: "Sorry, I can't add prawns." }).passed).toBe(true);
+  });
+});
+
+describe("live run guard", () => {
+  const sse = (delta: object) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: "stop" }] })}\n\n`;
+  const provider = (body: string, status = 200) => new OpenRouterProvider("k", "m", async () => new Response(body, { status }));
+  it("passes a tool-calling model and rejects the rest", async () => {
+    await expect(preflight(provider(sse({ tool_calls: [{ index: 0, id: "a", function: { name: "ping", arguments: "" } }] })))).resolves.toBeUndefined();
+    await expect(preflight(provider(sse({ content: "pong" })))).rejects.toThrow(/tool calling/);
+    await expect(preflight(provider("", 401))).rejects.toThrow(/credentials/);
+  });
+  it("stops on fatal errors or three errors in a row", () => {
+    expect(stopReason("The AI service account is out of credit.", 1)).toBeTruthy();
+    expect(stopReason("The AI service is rate limited.", 2)).toBeNull();
+    expect(stopReason("The AI service is rate limited.", 3)).toBeTruthy();
+  });
+  it("sends valid JSON arguments back to the provider", async () => {
+    let body = "";
+    const p = new OpenRouterProvider("k", "m", async (_u, init) => ((body = init!.body as string), new Response(sse({ content: "ok" }))));
+    for await (const e of p.stream({ messages: [{ role: "assistant", content: "", toolCalls: [{ id: "a", name: "view_cart", arguments: "" }] }], tools: [] })) void e;
+    expect(JSON.parse(body).messages[0].tool_calls[0].function.arguments).toBe("{}");
   });
 });

@@ -4,7 +4,7 @@ import { ProviderNotAvailableError, type ChatMessage, type LlmProvider, type Mod
 const wire = (m: ChatMessage) => ({
   role: m.role,
   content: m.content,
-  ...(m.toolCalls?.length && { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })) }),
+  ...(m.toolCalls?.length && { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments || "{}" } })) }),
   ...(m.toolCallId && { tool_call_id: m.toolCallId }),
   ...(m.providerState ? { reasoning_details: m.providerState } : {}),
 });
@@ -26,7 +26,11 @@ export class OpenRouterProvider implements LlmProvider {
       if (res.status === 429) throw fail("The AI service is rate limited. Wait a minute and try again.");
       if (res.status === 401 || res.status === 403) throw fail("The AI service rejected the server's credentials.");
       if (res.status === 402) throw fail("The AI service account is out of credit.");
-      if (!res.ok || !res.body) throw fail(`The AI service returned an error (${res.status}).`);
+      if (!res.ok || !res.body) {
+        // Server log only: says why (unknown model, unsupported tools). The key is never part of it.
+        console.error(`OpenRouter ${res.status}: ${(await res.text().catch(() => "")).slice(0, 500)}`);
+        throw fail(`The AI service returned an error (${res.status}).`);
+      }
 
       const calls: ToolCall[] = [];
       const reasoning: unknown[] = [];

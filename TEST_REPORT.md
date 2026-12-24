@@ -1,19 +1,18 @@
-# Test report: parsing correction batch (24 December 2026)
+# Test report: Phase 6, live benchmark readiness (24 December 2026)
 
 Environment: Node 22, PostgreSQL 16, PostgREST 12.2.3, stand-in auth.
 
 | Check | Result |
 | --- | --- |
-| `npm test` with database | 250/250 passed (15 files) |
+| `npm test` with database | 253/253 passed (15 files) |
 | `npm run typecheck` | passed |
 | `npm run lint` | 0 errors, 1 existing warning (`_secret`) |
 | `npm run build` | passed; no placeholder secrets in `.next/static` |
-| `eval:local --mode mock` | official 33/40, safety 12/17, 0 constraint violations, 0 unintended orders (same as before) |
-| Live OpenRouter, hosted Supabase, Vercel, browser UI, `mcp:smoke` | not run |
+| `eval:local --mode live`, intents 1-3, with `openrouter.ai` **faked** | pipeline completed; tokens recorded |
+| `eval:local --mode live` without a key | stops with "Set OPENROUTER_API_KEY." |
 
-Mock evaluation uses a scripted stand-in, not the AI agent. `reports/mock/` is from the previous batch.
+**Live testing is pending.** No real OpenRouter request has been made, so there are no live benchmark results. The faked run proves wiring only, and its output is not included.
 
-## Fixed, each with regression tests
-- Denied allergy or Jain statements no longer add a restriction.
-- "Order cancel kar do na" is a positive request; negated forms stay negative.
-- Vague cancel requests are clarified by code.
+Not run: hosted Supabase, Vercel, browser UI, `mcp:smoke`, Windows.
+
+`reports/mock/` is from an earlier batch and is from the scripted stand-in.
