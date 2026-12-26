@@ -190,6 +190,7 @@ Set these server-side (never with a `NEXT_PUBLIC_` prefix), restart, sign in, sa
 - **Ordering:** the model cannot call `place_order` and never sees the `confirmation_id`. Only the Confirm button places an order. Above Rs 2,000 it takes two presses, the second labelled "Confirm again"; repeating the first press places nothing. An order is reported only after it is read back from the database.
 - **Cancelling:** the chat cancels only on a plain request such as "cancel my order" or "order cancel kar do". Negations are refused. If the model attempts to cancel on an unclear message, the chat asks a fixed question instead.
 - **Restrictions:** the profile is enforced by the server on every cart change, preview and order. Diet and allergies typed in chat are also read by keyword.
+- **Meal orders:** a command with a meal word ("get me a light Jain lunch") on an empty cart must end in a preview. If the model only lists choices, it is reminded once; if it adds a dish but skips the preview, the app previews. Requests to suggest or recommend add nothing. Confirm is still required.
 - **Denials:** "I'm not allergic to peanuts" and "I'm not Jain" add no restriction. A denial never removes a profile restriction or one typed earlier.
 - **Vague cancel:** "cancel", "cancel it" or an unclear message mentioning an order gets a fixed clarifying question without calling the model.
 - **Price limits:** a limit typed in one of the last 5 messages ("under 300", "200 ke andar") is checked by code on add, quantity increase and preview (including fees). The profile budget is enforced by the commerce service everywhere.
@@ -262,11 +263,15 @@ npm run eval:local -- --mode live --out reports/live                       # 40 
 
 The run stops on a rejected key, no credit, an unknown model or three errored tasks in a row. Rerun the same command to resume; exit code 2 means some tasks still need a retry. Start a new `--out` after changing code or the model. A full run makes a few hundred model requests, so check your account's cost and daily limits first.
 
+## Competition guide
+
+Deployment, MCP connection and a demo script are in [COMPETITION.md](COMPETITION.md). Web screens: `/`, `/restaurants` (search and filters), `/chat`, `/account` (food profile and delivery address), `/login`.
+
 ## What exists, and what does not
 
 Exists: Commerce API, MCP server, evaluation tokens, ordering, simulated tracking, cancellation, AI agent with OpenRouter, streaming chat with live cart and approval buttons.
 
-Not built: Gemini provider, token management for web users, profile and cart editing screens.
+Not built: Gemini provider, token management for web users, a full cart page.
 
 ## Known limitations
 

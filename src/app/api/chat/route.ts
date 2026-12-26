@@ -9,6 +9,8 @@ import { getServerEnv } from "@/config/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
+// A turn can take several model calls; Vercel's shorter default would cut the stream.
+export const maxDuration = 60;
 
 const orderText = (data: unknown) => {
   const o = data as { total: number; eta_minutes: number; order_id: string };

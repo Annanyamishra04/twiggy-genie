@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv, isSupabaseConfigured } from "@/config/env";
 
 /** Paths that require a signed-in user. API routes enforce their own auth in later phases. */
-const PROTECTED_PREFIXES = ["/account"];
+const PROTECTED_PREFIXES = ["/account", "/chat", "/restaurants"];
 
 /** Refresh the Supabase session cookie and gate protected pages. */
 export async function updateSession(request: NextRequest) {

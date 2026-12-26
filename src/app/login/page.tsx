@@ -8,8 +8,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const configured = isSupabaseConfigured();
 
   return (
-    <div className="stack">
-      <h1>Sign in</h1>
+    <div className="stack narrow">
+      <h1>Welcome back</h1>
+      <p className="muted">Sign in, or create an account to start ordering.</p>
       {error && <p role="alert" className="error">{error}</p>}
       {info && <p role="status" className="notice">{info}</p>}
       {!configured && <p className="card notice">Supabase is not configured, so sign-in is unavailable. See the README.</p>}

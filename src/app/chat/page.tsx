@@ -16,6 +16,22 @@ export default function Chat() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(true);
   const [second, setSecond] = useState(false);
+  const [steps, setSteps] = useState<string[]>([]);
+
+  async function change(dishId: string, quantity: number) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/cart/items/${dishId}`, quantity ? { method: "PATCH", body: JSON.stringify({ quantity }) } : { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error.message);
+      setCart(data);
+      setPreview(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  }
 
   useEffect(() => {
     fetch("/api/chat").then(async (r) => {
@@ -29,6 +45,7 @@ export default function Chat() {
   async function send(body: { message?: string; confirmation_id?: string; accept?: boolean; second?: boolean }) {
     setBusy(true);
     setError("");
+    setSteps([]);
     if (body.message) { setMsgs((m) => [...m, { role: "user", content: body.message! }, { role: "assistant", content: "" }]); setPreview(null); setText(""); }
     try {
       const res = await fetch("/api/chat", { method: "POST", body: JSON.stringify(body) });
@@ -41,6 +58,7 @@ export default function Chat() {
         for (const e of lines.map((l) => JSON.parse(l))) {
           if (e.type === "text") setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: m[m.length - 1]!.content + e.delta }]);
           if (e.type === "tool") setStatus(`${LABEL[e.name] ?? e.name}${e.status === "running" ? "…" : e.status === "failed" ? ": not possible" : ": done"}`);
+          if (e.type === "tool" && e.status !== "running") setSteps((s) => [...s, `${e.status === "failed" ? "✕" : "✓"} ${LABEL[e.name] ?? e.name}`]);
           if (e.type === "cart") { setCart(e.data); setPreview(null); }
           if (e.type === "preview") { setPreview(e.data); setSecond(false); }
           if (e.type === "order") { setPreview(null); setMsgs((m) => [...m, { role: "assistant", content: `Order placed: ₹${e.data.total}, about ${e.data.eta_minutes} minutes. Order ID ${e.data.order_id}` }]); }
@@ -61,26 +79,44 @@ export default function Chat() {
   return (
     <div className="chat">
       <section className="stack">
-        <h1>Genie</h1>
-        {!msgs.length && !busy && <p className="muted">Try “Under 500 mein dinner suggest karo” or “No peanuts please”.</p>}
+        <h2>Ask Genie</h2>
+        {!msgs.length && !busy && (
+          <div className="card stack">
+            <h3>What are you in the mood for?</h3>
+            <p className="muted">Tap a suggestion or type in English or Hinglish.</p>
+            <div className="row">{["Under 500 mein dinner suggest karo", "Show me veg biryani, no peanuts", "Track my order"].map((q) => <button key={q} className="chip" onClick={() => send({ message: q })}>{q}</button>)}</div>
+          </div>
+        )}
         <div className="stack" aria-live="polite">
           {msgs.filter((m) => m.content).map((m, i) => <p key={i} className={`bubble ${m.role}`}>{m.content}</p>)}
         </div>
-        {busy && <p className="muted" role="status">{status || "Working…"}</p>}
+        {steps.length > 0 && <div className="row">{steps.map((s, i) => <span key={i} className="chip">{s}</span>)}</div>}
+        {busy && <p className="muted dots" role="status">{status || "Working"}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void send({ message: text.trim() }); }}>
           <input aria-label="Message" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="Kya khaoge?" />
-          <button disabled={busy}>Send</button>
+          <button disabled={busy || !text.trim()}>Send</button>
         </form>
       </section>
-      <aside className="card stack" aria-label="Cart">
+      <aside className="card stack cart" aria-label="Cart">
         <strong>{preview ? "Order preview" : "Your cart"}</strong>
-        {!shown?.items.length ? <span className="muted">Empty</span> : <>
+        {!shown?.items.length ? <p className="muted">🛒 Your cart is empty. Ask Genie, or <a href="/restaurants">browse restaurants</a>.</p> : <>
           <span>{shown.restaurant?.name}</span>
-          {shown.items.map((l) => <div key={l.dish_id} className="line"><span>{l.quantity} × {l.name} <small className="muted">₹{l.unit_price} each</small></span><span>₹{l.line_total}</span></div>)}
+          {shown.items.map((l) => (
+            <div key={l.dish_id} className="stack">
+              <div className="line"><span>{l.name}</span><strong>₹{l.line_total}</strong></div>
+              <div className="row">
+                <button className="secondary qty" aria-label={`Remove one ${l.name}`} disabled={busy} onClick={() => change(l.dish_id, l.quantity - 1)}>−</button>
+                <span>{l.quantity}</span>
+                <button className="secondary qty" aria-label={`Add one ${l.name}`} disabled={busy || l.quantity >= 20} onClick={() => change(l.dish_id, l.quantity + 1)}>+</button>
+                <small className="muted">₹{l.unit_price} each</small>
+              </div>
+            </div>
+          ))}
           <div className="line"><strong>Subtotal</strong><strong>₹{shown.total}</strong></div>
           {shown.eta_minutes !== null && <span className="muted">About {shown.eta_minutes} minutes</span>}
           {cart?.issues?.map((i) => <span key={i.message} className="error">{i.message}</span>)}
+          {!preview && <button disabled={busy} onClick={() => send({ message: "Preview my order" })}>Review order</button>}
         </>}
         {preview && <>
           <span>Deliver to {preview.address.line}</span>
