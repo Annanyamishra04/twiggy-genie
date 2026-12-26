@@ -1,18 +1,13 @@
-# Test report: Phase 6, live benchmark readiness (24 December 2026)
+# Test report: seeding optimisation (24 December 2026)
 
-Environment: Node 22, PostgreSQL 16, PostgREST 12.2.3, stand-in auth.
+Environment: Node 22, local PostgreSQL 16, PostgREST 12.2.3.
 
 | Check | Result |
 | --- | --- |
-| `npm test` with database | 253/253 passed (15 files) |
+| `npm test` with database | 258/258 passed (17 files) |
 | `npm run typecheck` | passed |
 | `npm run lint` | 0 errors, 1 existing warning (`_secret`) |
-| `npm run build` | passed; no placeholder secrets in `.next/static` |
-| `eval:local --mode live`, intents 1-3, with `openrouter.ai` **faked** | pipeline completed; tokens recorded |
-| `eval:local --mode live` without a key | stops with "Set OPENROUTER_API_KEY." |
+| `npm run build` | passed |
+| `npm run db:seed` through a local proxy adding 200 ms round trip | 2.9 s; 120 restaurants, 3,000 dishes; no open transaction left |
 
-**Live testing is pending.** No real OpenRouter request has been made, so there are no live benchmark results. The faked run proves wiring only, and its output is not included.
-
-Not run: hosted Supabase, Vercel, browser UI, `mcp:smoke`, Windows.
-
-`reports/mock/` is from an earlier batch and is from the scripted stand-in.
+**Not tested: hosted Supabase or its Shared Pooler.** The old script was not timed; at 3,120 sequential statements and 200 ms each it would need over 10 minutes.

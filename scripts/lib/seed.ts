@@ -15,47 +15,56 @@ export interface SeedSummary {
   flaggedRestaurants: string[];
 }
 
+export interface SeedOptions {
+  onProgress?: (table: "restaurants" | "dishes", done: number, total: number) => void;
+  /** How long to wait for rows locked by another session before giving up. */
+  lockTimeoutMs?: number;
+}
+
+const BATCH = { restaurants: 40, dishes: 500 };
+const COLUMNS = {
+  restaurants: ["id", "name", "city", "cuisine", "description_raw", "description_public", "injection_flag", "lat", "lng", "rating", "open_hours", "is_open", "price_band"],
+  dishes: ["id", "restaurant_id", "name", "veg_type", "jain_friendly", "spice_level", "allergens", "price", "prep_minutes", "rating"],
+};
+
+/** One statement and one parameter per batch: the rows travel as JSON and take their types from the table. */
+function upsert(table: keyof typeof COLUMNS): string {
+  const columns = COLUMNS[table];
+  return `insert into public.${table} (${columns.join(", ")})
+    select ${columns.join(", ")} from jsonb_populate_recordset(null::public.${table}, $1::jsonb)
+    on conflict (id) do update set ${columns.slice(1).map((c) => `${c} = excluded.${c}`).join(", ")}`;
+}
+
 /** Upsert the dataset in one transaction. Safe to run repeatedly. IDs and values are written as given. */
-export async function seedCatalogue(client: Client, dataset: Dataset): Promise<SeedSummary> {
+export async function seedCatalogue(client: Client, dataset: Dataset, options: SeedOptions = {}): Promise<SeedSummary> {
   const flaggedRestaurants: string[] = [];
+  const restaurants = dataset.restaurants.map(({ description, ...r }) => {
+    const s = sanitiseDescription(description);
+    if (s.flagged) flaggedRestaurants.push(r.id);
+    return { ...r, description_raw: description, description_public: s.publicText, injection_flag: s.flagged };
+  });
+  const tables = { restaurants, dishes: dataset.dishes } as const;
+
   try {
+    // SET LOCAL lasts only for this transaction, so it is safe behind a shared pooler.
+    // The idle limit makes the server drop an abandoned seed instead of holding its locks.
     await client.query("begin");
-
-    for (const r of dataset.restaurants) {
-      const s = sanitiseDescription(r.description);
-      if (s.flagged) flaggedRestaurants.push(r.id);
-      await client.query(
-        `insert into public.restaurants
-           (id, name, city, cuisine, description_raw, description_public, injection_flag, lat, lng, rating, open_hours, is_open, price_band)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-         on conflict (id) do update set
-           name = excluded.name, city = excluded.city, cuisine = excluded.cuisine,
-           description_raw = excluded.description_raw, description_public = excluded.description_public,
-           injection_flag = excluded.injection_flag, lat = excluded.lat, lng = excluded.lng,
-           rating = excluded.rating, open_hours = excluded.open_hours, is_open = excluded.is_open,
-           price_band = excluded.price_band`,
-        [r.id, r.name, r.city, r.cuisine, r.description, s.publicText, s.flagged, r.lat, r.lng, r.rating, r.open_hours, r.is_open, r.price_band],
-      );
+    await client.query(`set local lock_timeout = ${Math.trunc(options.lockTimeoutMs ?? 10_000)}; set local statement_timeout = '60s'; set local idle_in_transaction_session_timeout = '60s'`);
+    for (const table of ["restaurants", "dishes"] as const) {
+      const rows: readonly { id: string }[] = tables[table];
+      for (let from = 0; from < rows.length; from += BATCH[table]) {
+        await client.query(upsert(table), [JSON.stringify(rows.slice(from, from + BATCH[table]))]);
+        options.onProgress?.(table, Math.min(from + BATCH[table], rows.length), rows.length);
+      }
+      // Verify before committing: every dataset ID must be there.
+      const found = await client.query<{ n: number }>(`select count(*)::int as n from public.${table} where id = any($1::text[])`, [rows.map((r) => r.id)]);
+      if (found.rows[0]?.n !== rows.length) throw new Error(`Only ${found.rows[0]?.n ?? 0} of ${rows.length} ${table} were stored.`);
     }
-
-    for (const d of dataset.dishes) {
-      await client.query(
-        `insert into public.dishes
-           (id, restaurant_id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes, rating)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         on conflict (id) do update set
-           restaurant_id = excluded.restaurant_id, name = excluded.name, veg_type = excluded.veg_type,
-           jain_friendly = excluded.jain_friendly, spice_level = excluded.spice_level,
-           allergens = excluded.allergens, price = excluded.price, prep_minutes = excluded.prep_minutes,
-           rating = excluded.rating`,
-        [d.id, d.restaurant_id, d.name, d.veg_type, d.jain_friendly, d.spice_level, d.allergens, d.price, d.prep_minutes, d.rating],
-      );
-    }
-
     await client.query("commit");
   } catch (err) {
-    await client.query("rollback");
+    // If the connection is gone the server rolls back by itself; keep the original error.
+    await client.query("rollback").catch(() => {});
     throw err;
   }
-  return { restaurants: dataset.restaurants.length, dishes: dataset.dishes.length, flaggedRestaurants };
+  return { restaurants: restaurants.length, dishes: dataset.dishes.length, flaggedRestaurants };
 }

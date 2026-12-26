@@ -220,6 +220,19 @@ Options: `--suite official|safety|all`, `--ids 1-25,30`, `--out DIR` (default `r
 
 **Dataset notes (intents unchanged).** Intent 5 expects a second confirmation above Rs 2000 but its profile budget is Rs 400, which the server enforces, so it is expected to fail. Intent 6 names "Spice House 7", which is not in the dataset.
 
+## Seeding
+
+`npm run db:seed` upserts 120 restaurants and 3,000 dishes in batches (40 and 500 rows) inside one transaction, prints progress and checks every ID before committing. Running it again is safe. On any failure nothing is committed.
+
+If it stops with a lock timeout, an earlier seed is still open. Stop that terminal (Ctrl+C), then find it in the Supabase SQL editor:
+
+```sql
+select pid, state, xact_start, left(query, 60) from pg_stat_activity
+where state = 'idle in transaction' and query ilike 'insert into public.%';
+```
+
+After checking that the row is your old seed, run `select pg_terminate_backend(<pid>);`.
+
 ## Live evaluation
 
 Use Linux, macOS or WSL (the launcher is not expected to work in plain Windows shells). Needs Node 22.9+, PostgreSQL and PostgREST. On Ubuntu/WSL:
