@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
 type Line = { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number };
 type Cart = { restaurant: { name: string } | null; items: Line[]; total: number; eta_minutes: number | null; issues?: { message: string }[] };
@@ -17,6 +18,7 @@ export default function Chat() {
   const [busy, setBusy] = useState(true);
   const [second, setSecond] = useState(false);
   const [steps, setSteps] = useState<string[]>([]);
+  const input = useRef<HTMLInputElement>(null);
 
   async function change(dishId: string, quantity: number) {
     setBusy(true);
@@ -83,8 +85,12 @@ export default function Chat() {
         {!msgs.length && !busy && (
           <div className="card stack">
             <h3>What are you in the mood for?</h3>
-            <p className="muted">Tap a suggestion or type in English or Hinglish.</p>
-            <div className="row">{["Under 500 mein dinner suggest karo", "Show me veg biryani, no peanuts", "Track my order"].map((q) => <button key={q} className="chip" onClick={() => send({ message: q })}>{q}</button>)}</div>
+            <p className="muted">Pick a suggestion or type your own request.</p>
+            <div className="chips">
+              {["Suggest dinner under ₹500", "Show vegetarian biryani, no peanuts", "Track my order"].map((q) => (
+                <button key={q} type="button" className="chip" onClick={() => { setText(q); input.current?.focus(); }}>{q}</button>
+              ))}
+            </div>
           </div>
         )}
         <div className="stack" aria-live="polite">
@@ -94,13 +100,20 @@ export default function Chat() {
         {busy && <p className="muted dots" role="status">{status || "Working"}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void send({ message: text.trim() }); }}>
-          <input aria-label="Message" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="Kya khaoge?" />
+          <input ref={input} aria-label="Message" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="What would you like to eat?" />
           <button disabled={busy || !text.trim()}>Send</button>
         </form>
       </section>
       <aside className="card stack cart" aria-label="Cart">
         <strong>{preview ? "Order preview" : "Your cart"}</strong>
-        {!shown?.items.length ? <p className="muted">🛒 Your cart is empty. Ask Genie, or <a href="/restaurants">browse restaurants</a>.</p> : <>
+        {!shown?.items.length ? (
+          <div className="empty">
+            <span className="empty-icon" aria-hidden>🛒</span>
+            <h3>Your cart is empty</h3>
+            <p className="muted">Ask Genie for a meal, or pick dishes yourself.</p>
+            <Link className="button" href="/restaurants">Browse restaurants</Link>
+          </div>
+        ) : <>
           <span>{shown.restaurant?.name}</span>
           {shown.items.map((l) => (
             <div key={l.dish_id} className="stack">

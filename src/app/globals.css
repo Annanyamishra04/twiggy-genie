@@ -40,3 +40,9 @@ button.secondary,.button.secondary{background:transparent;color:var(--saffron)}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:.4rem 1rem;margin:0}dt{color:var(--muted)}dd{margin:0}
 @media (max-width:52rem){.chat{grid-template-columns:minmax(0,1fr)}.cart{position:static}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem}
+.chips .chip{max-width:100%;min-height:2.5rem;padding:.5rem 1rem;text-align:left;white-space:normal}
+.chips .chip:hover{border-color:var(--saffron);background:var(--soft)}
+.empty{display:grid;justify-items:center;gap:.6rem;text-align:center;padding:1.25rem .5rem;border:1px dashed var(--line);border-radius:.9rem}
+.empty-icon{display:grid;place-items:center;width:3.5rem;height:3.5rem;border-radius:50%;background:var(--soft);font-size:1.6rem}
+@media (max-width:22rem){.nav{gap:.5rem;padding-inline:.5rem}.nav a{font-size:.8rem}.nav .brand{font-size:.95rem}}

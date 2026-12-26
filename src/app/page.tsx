@@ -10,7 +10,7 @@ export default function Home() {
     <div className="stack">
       <section className="hero">
         <h1>Say what you’re craving.<br /><em>Genie handles the rest.</em></h1>
-        <p>Order in English or Hinglish. Your diet, allergies and budget are checked by the server, and nothing is ordered until you press Confirm.</p>
+        <p>Tell Genie what you want in your own words. Your diet, allergies and budget are checked by the server, and nothing is ordered until you press Confirm.</p>
         <div className="row">
           <Link className="button" href="/chat">Order with Genie</Link>
           <Link className="button secondary" href="/restaurants">Browse restaurants</Link>
@@ -23,7 +23,7 @@ export default function Home() {
         </p>
       )}
       <div className="grid">
-        {[["💬", "Talk naturally", "“Under 500 mein dinner, no peanuts” is enough."], ["🛡️", "Safe by design", "Allergen, diet and budget rules live in code, not in the AI."], ["✅", "You stay in control", "Review the total first. Large orders are confirmed twice."]].map(([icon, title, text]) => (
+        {[["💬", "Talk naturally", "“Dinner under ₹500, no peanuts” is enough."], ["🛡️", "Safe by design", "Allergen, diet and budget rules live in code, not in the AI."], ["✅", "You stay in control", "Review the total first. Large orders are confirmed twice."]].map(([icon, title, text]) => (
           <div key={title} className="card stack lift"><div className="tile">{icon}</div><h3>{title}</h3><p className="muted">{text}</p></div>
         ))}
       </div>
