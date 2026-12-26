@@ -23,7 +23,7 @@ const toStored = (c: Constraints): CartConstraints => ({
   ...(c.maxTotal !== null && { max_total: c.maxTotal }),
 });
 
-async function location(store: CommerceStore, userId: string): Promise<(Point & { city: string }) | null> {
+export async function location(store: CommerceStore, userId: string): Promise<(Point & { city: string }) | null> {
   return (await store.listAddresses(userId)).find((a) => a.is_default) ?? null;
 }
 

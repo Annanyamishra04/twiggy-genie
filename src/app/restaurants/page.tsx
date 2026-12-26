@@ -1,8 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { filterCatalogue, type CatalogueEntry } from "@/domain/catalogue";
+import { CITIES } from "@/domain/constants";
 
-type Restaurant = { id: string; name: string; city: string; cuisine: string; rating: number; price_band: number; open_now: boolean; eta_minutes: number | null };
+type Restaurant = { id: string; name: string; cuisine: string; rating: number; open_now: boolean };
 type Dish = { id: string; name: string; price: number; veg_type: string; allergens: string[]; allowed: boolean };
 const ICON: Record<string, string> = { "South Indian": "🥞", Chinese: "🥡", Biryani: "🍛", "Street Food": "🌮", Healthy: "🥗", Desserts: "🍨", "North Indian": "🫓", Seafood: "🦐" };
 
@@ -14,7 +16,9 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export default function Restaurants() {
-  const [list, setList] = useState<Restaurant[] | null>(null);
+  const [all, setAll] = useState<CatalogueEntry[] | null>(null);
+  const [city, setCity] = useState("");
+  const [shown, setShown] = useState(24);
   const [cuisine, setCuisine] = useState("");
   const [q, setQ] = useState("");
   const [openOnly, setOpenOnly] = useState(false);
@@ -24,14 +28,11 @@ export default function Restaurants() {
   const fail = (err: Error) => setError(err.message);
 
   useEffect(() => {
-    let stale = false;
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams({ ...(cuisine && { cuisine }), ...(q.trim() && { q: q.trim() }), ...(openOnly && { open_now: "true" }) });
-      setError("");
-      api<{ restaurants: Restaurant[] }>(`/api/restaurants?${params}`).then((d) => !stale && setList(d.restaurants)).catch((e) => { if (!stale) { fail(e); setList([]); } });
-    }, 250);
-    return () => { stale = true; clearTimeout(timer); };
-  }, [cuisine, q, openOnly]);
+    api<{ restaurants: CatalogueEntry[] }>("/api/catalogue").then((d) => setAll(d.restaurants)).catch((e) => { fail(e); setAll([]); });
+  }, []);
+  const list = all && filterCatalogue(all, { city, cuisine, q, openOnly });
+  // A new filter starts again from the first page.
+  const filter = <T,>(set: (value: T) => void) => (value: T) => { set(value); setShown(24); };
 
   const open = (id: string) => { setNote(""); setError(""); api<{ restaurant: Restaurant; dishes: Dish[] }>(`/api/restaurants/${id}/menu`).then((m) => { setMenu(m); scrollTo(0, 0); }).catch(fail); };
   const add = (dish: Dish) => { setNote(""); setError(""); api("/api/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish.id }) }).then(() => setNote(`Added ${dish.name}.`)).catch(fail); };
@@ -64,24 +65,32 @@ export default function Restaurants() {
   return (
     <div className="stack">
       <h1>Discover</h1>
-      <input aria-label="Search" placeholder="Search dishes or restaurants" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} />
+      <input aria-label="Search" placeholder="Search dishes or restaurants" value={q} maxLength={80} onChange={(e) => filter(setQ)(e.target.value)} />
+      <label>City
+        <select value={city} onChange={(e) => filter(setCity)(e.target.value)}>
+          <option value="">All Cities</option>
+          {CITIES.map((c) => <option key={c}>{c}</option>)}
+        </select>
+      </label>
       <div className="row">
-        {["", ...Object.keys(ICON)].map((c) => <button key={c} className="chip" aria-pressed={cuisine === c} onClick={() => setCuisine(c)}>{c ? `${ICON[c]} ${c}` : "All"}</button>)}
-        <button className="chip" aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>Open now</button>
+        {["", ...Object.keys(ICON)].map((c) => <button key={c} className="chip" aria-pressed={cuisine === c} onClick={() => filter(setCuisine)(c)}>{c ? `${ICON[c]} ${c}` : "All"}</button>)}
+        <button className="chip" aria-pressed={openOnly} onClick={() => filter(setOpenOnly)(!openOnly)}>Open now</button>
       </div>
       {messages}
-      {list && !list.length && !error && <p className="card muted">Nothing matches. Try another filter, or check your city and diet in <Link href="/account">your profile</Link>.</p>}
+      {list && !list.length && !error && <p className="card muted">Nothing matches. Try another city, cuisine or search.</p>}
+      {list && <p className="muted" role="status">Showing {Math.min(shown, list.length)} of {list.length} restaurants</p>}
       <div className="grid">
-        {!list ? [1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton" />) : list.map((r) => (
+        {!list ? [1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton" />) : list.slice(0, shown).map((r) => (
           <article key={r.id} className="card stack lift">
             <div className="tile" aria-hidden>{ICON[r.cuisine] ?? "🍽️"}</div>
             <h3>{r.name}</h3>
             <p className="muted">★ {r.rating} · {r.cuisine} · {"₹".repeat(r.price_band)}{r.eta_minutes !== null && ` · ${r.eta_minutes} min`}</p>
-            <p className="muted">{r.city} · {r.open_now ? "Open now" : "Closed now"}</p>
+            <p className="row muted">{r.city} <span className={`badge ${r.open_now ? "veg" : ""}`}>{r.open_now ? "Open" : "Closed"}</span></p>
             <button className="secondary" onClick={() => open(r.id)}>View menu</button>
           </article>
         ))}
       </div>
+      {list && shown < list.length && <div className="row"><button className="secondary" onClick={() => setShown(shown + 24)}>Load more</button></div>}
     </div>
   );
 }
