@@ -501,8 +501,6 @@ This repository contains the Twiggy Genie project implementation and the supplie
 
 The restaurant catalogue and dish data are provided for the intended competition demonstration and evaluation.
 
-Check competition rules before redistributing the supplied dataset or using it outside the intended evaluation context.
-
 ---
 
 **Built with care for conversational food ordering. 🧞**
