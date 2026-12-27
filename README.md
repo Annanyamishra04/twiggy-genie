@@ -504,3 +504,13 @@ The restaurant catalogue and dish data are provided for the intended competition
 ---
 
 **Built with care for conversational food ordering. 🧞**
+
+## 👩‍💻 Author
+
+**Annanya Mishra**
+
+Creator and Developer of Twiggy Genie
+
+- GitHub: [@Annanyamishra04](https://github.com/Annanyamishra04)
+
+Designed and developed with AI-assisted coding tools, with hands-on work across application architecture, frontend, backend, database integration, MCP implementation, security, testing, and deployment.
